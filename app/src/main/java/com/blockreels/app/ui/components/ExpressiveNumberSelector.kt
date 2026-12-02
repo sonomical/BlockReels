@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 package com.blockreels.app.ui.components
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -8,9 +9,11 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -31,6 +34,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,9 +43,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.blockreels.app.ui.theme.MonoFontFamily
 import kotlin.math.roundToInt
@@ -70,6 +77,7 @@ fun ExpressiveNumberSelector(
     tagPrefix: String = "number_selector",
     showSlider: Boolean = true
 ) {
+    val haptic = LocalHapticFeedback.current
     var showCustomDialog by remember { mutableStateOf(false) }
     val clampedValue = value.coerceIn(range.first, range.last)
     val isCustomValue = clampedValue !in quickPresets
@@ -97,7 +105,9 @@ fun ExpressiveNumberSelector(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp)
             ) {
                 if (leadingIcon != null) {
                     Icon(
@@ -111,12 +121,16 @@ fun ExpressiveNumberSelector(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "Limit: ${range.first}–${range.last} $unitPluralLabel",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -126,17 +140,22 @@ fun ExpressiveNumberSelector(
                 shape = CircleShape,
                 color = pillContainer,
                 contentColor = pillContent,
-                modifier = Modifier.testTag("${tagPrefix}_value_pill")
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = 36.dp)
+                    .testTag("${tagPrefix}_value_pill")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Text(
                         text = valueFormatter(clampedValue),
                         style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFontFamily),
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
                     )
                     Icon(
                         imageVector = Icons.Rounded.Edit,
@@ -147,19 +166,30 @@ fun ExpressiveNumberSelector(
             }
         }
 
-        // Quick preset chips + Custom entry chip
-        FlowRow(
+        // Clean single-row scrollable quick preset chips + Custom entry chip
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalAlignment = Alignment.CenterVertically
         ) {
             quickPresets.forEach { preset ->
                 FilterChip(
                     selected = clampedValue == preset,
-                    onClick = { onValueChange(preset.coerceIn(range.first, range.last)) },
+                    onClick = {
+                        val target = preset.coerceIn(range.first, range.last)
+                        if (target != clampedValue) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onValueChange(target)
+                        }
+                    },
                     label = {
                         Text(
                             text = presetLabel(preset),
-                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily)
+                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily),
+                            maxLines = 1,
+                            softWrap = false
                         )
                     },
                     modifier = Modifier.testTag("${tagPrefix}_preset_$preset")
@@ -178,7 +208,9 @@ fun ExpressiveNumberSelector(
                 label = {
                     Text(
                         text = if (isCustomValue) "Custom (${presetLabel(clampedValue)})" else "Custom",
-                        style = MaterialTheme.typography.labelMedium
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 },
                 modifier = Modifier.testTag("${tagPrefix}_custom_chip")
@@ -201,7 +233,11 @@ fun ExpressiveNumberSelector(
                 ) {
                     FilledTonalIconButton(
                         onClick = {
-                            onValueChange((clampedValue - step).coerceIn(range.first, range.last))
+                            val next = (clampedValue - step).coerceIn(range.first, range.last)
+                            if (next != clampedValue) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onValueChange(next)
+                            }
                         },
                         enabled = clampedValue > range.first,
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
@@ -223,8 +259,10 @@ fun ExpressiveNumberSelector(
                                 ((raw - range.first) / step).roundToInt() * step + range.first
                             } else {
                                 raw.roundToInt()
+                            }.coerceIn(range.first, range.last)
+                            if (snapped != clampedValue) {
+                                onValueChange(snapped)
                             }
-                            onValueChange(snapped.coerceIn(range.first, range.last))
                         },
                         valueRange = range.first.toFloat()..range.last.toFloat(),
                         modifier = Modifier
@@ -234,7 +272,11 @@ fun ExpressiveNumberSelector(
 
                     FilledTonalIconButton(
                         onClick = {
-                            onValueChange((clampedValue + step).coerceIn(range.first, range.last))
+                            val next = (clampedValue + step).coerceIn(range.first, range.last)
+                            if (next != clampedValue) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onValueChange(next)
+                            }
                         },
                         enabled = clampedValue < range.last,
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
@@ -325,17 +367,22 @@ fun OptionalExpressiveNumberSelector(
                 color = if (value == null) MaterialTheme.colorScheme.surfaceContainerHigh
                 else MaterialTheme.colorScheme.primaryContainer,
                 contentColor = if (value == null) MaterialTheme.colorScheme.onSurfaceVariant
-                else MaterialTheme.colorScheme.onPrimaryContainer
+                else MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = 36.dp)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
                         text = if (value == null) "Default" else valueFormatter(effectiveValue),
                         style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily),
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
                     )
                     Icon(
                         imageVector = Icons.Rounded.Edit,
@@ -346,14 +393,17 @@ fun OptionalExpressiveNumberSelector(
             }
         }
 
-        FlowRow(
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalAlignment = Alignment.CenterVertically
         ) {
             FilterChip(
                 selected = value == null,
                 onClick = { onValueChange(null) },
-                label = { Text("Default (${presetLabel(defaultValue)})") },
+                label = { Text("Default (${presetLabel(defaultValue)})", maxLines = 1, softWrap = false) },
                 modifier = Modifier.testTag("${tagPrefix}_default")
             )
             quickPresets.forEach { preset ->
@@ -363,7 +413,9 @@ fun OptionalExpressiveNumberSelector(
                     label = {
                         Text(
                             text = presetLabel(preset),
-                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily)
+                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily),
+                            maxLines = 1,
+                            softWrap = false
                         )
                     },
                     modifier = Modifier.testTag("${tagPrefix}_preset_$preset")
@@ -380,7 +432,11 @@ fun OptionalExpressiveNumberSelector(
                     )
                 },
                 label = {
-                    Text(if (isCustomOverride) "Custom (${presetLabel(effectiveValue)})" else "Custom")
+                    Text(
+                        text = if (isCustomOverride) "Custom (${presetLabel(effectiveValue)})" else "Custom",
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 },
                 modifier = Modifier.testTag("${tagPrefix}_custom")
             )
@@ -411,7 +467,10 @@ fun OptionalExpressiveNumberSelector(
                     }
                     Slider(
                         value = effectiveValue.toFloat(),
-                        onValueChange = { raw -> onValueChange(raw.roundToInt().coerceIn(range.first, range.last)) },
+                        onValueChange = { raw ->
+                            val snapped = raw.roundToInt().coerceIn(range.first, range.last)
+                            if (snapped != effectiveValue) onValueChange(snapped)
+                        },
                         valueRange = range.first.toFloat()..range.last.toFloat(),
                         modifier = Modifier.weight(1f)
                     )

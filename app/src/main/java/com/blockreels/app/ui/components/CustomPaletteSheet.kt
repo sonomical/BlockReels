@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,6 +39,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,6 +58,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.blockreels.app.data.AppColorSeed
@@ -205,8 +210,9 @@ fun CustomPaletteEditorSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
+                .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Row(
@@ -453,6 +459,7 @@ fun CustomPaletteEditorSheet(
             ) {
                 QUICK_SWATCH_COLORS.forEach { swatchArgb ->
                     val isSelected = activeArgb == swatchArgb
+                    val hexLabel = remember(swatchArgb) { formatArgbHex(swatchArgb) }
                     Surface(
                         onClick = {
                             applyArgbToActiveRole(swatchArgb)
@@ -462,14 +469,20 @@ fun CustomPaletteEditorSheet(
                         color = Color(swatchArgb),
                         contentColor = Color.White,
                         border = if (isSelected) BorderStroke(2.5.dp, MaterialTheme.colorScheme.onSurface) else null,
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(38.dp)
+                            .semantics {
+                                contentDescription = "Select $hexLabel"
+                                selected = isSelected
+                            }
                     ) {
                         if (isSelected) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Rounded.Check,
-                                    contentDescription = "Selected color",
-                                    modifier = Modifier.size(16.dp)
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }

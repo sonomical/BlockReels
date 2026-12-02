@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 package com.blockreels.app.ui.screens
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,13 +14,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -32,6 +36,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.WorkOutline
 import androidx.compose.material3.AlertDialog
@@ -54,9 +59,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -66,7 +73,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -95,11 +108,23 @@ private val ISO_DAY_LABELS = listOf(
     7 to "S"
 )
 
+private val ISO_DAY_FULL_NAMES = mapOf(
+    1 to "Monday",
+    2 to "Tuesday",
+    3 to "Wednesday",
+    4 to "Thursday",
+    5 to "Friday",
+    6 to "Saturday",
+    7 to "Sunday"
+)
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SchedulesScreen(
     uiState: BlockReelsUiState,
     bottomContentPadding: Dp = 24.dp,
+    listState: LazyListState = rememberLazyListState(),
+    navBarVisible: Boolean = true,
     onUpsertSchedule: (ScheduleItem) -> Unit,
     onToggleSchedule: (String, Boolean) -> Unit,
     onDeleteSchedule: (String) -> Unit,
@@ -108,8 +133,19 @@ fun SchedulesScreen(
 ) {
     var editingSchedule by remember { mutableStateOf<ScheduleItem?>(null) }
     var showEditorSheet by remember { mutableStateOf(false) }
+    var confirmDeleteSchedule by remember { mutableStateOf<ScheduleItem?>(null) }
 
     val allPackages = remember(uiState.targets) { uiState.targets.map { it.packageName }.toSet() }
+    val fabExpanded by remember(listState) {
+        derivedStateOf {
+            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 80
+        }
+    }
+    val fabBottomPadding by animateDpAsState(
+        targetValue = if (bottomContentPadding > 32.dp && navBarVisible) 88.dp else 8.dp,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "schedules_fab_clearance"
+    )
 
     Scaffold(
         modifier = modifier,
@@ -121,13 +157,14 @@ fun SchedulesScreen(
                     editingSchedule = null
                     showEditorSheet = true
                 },
-                icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                expanded = fabExpanded,
+                icon = { Icon(Icons.Rounded.Add, contentDescription = "New Schedule") },
                 text = { Text("New Schedule") },
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier
                     .navigationBarsPadding()
-                    .padding(bottom = if (bottomContentPadding > 32.dp) 80.dp else 0.dp)
+                    .padding(bottom = fabBottomPadding)
                     .testTag("schedules_add_fab")
             )
         }
@@ -139,6 +176,7 @@ fun SchedulesScreen(
             contentAlignment = Alignment.TopCenter
         ) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 680.dp),
@@ -297,12 +335,14 @@ fun SchedulesScreen(
                                 ) {
                                     Text(
                                         text = "No custom schedules yet",
-                                        style = MaterialTheme.typography.titleLargeEmphasized
+                                        style = MaterialTheme.typography.titleLargeEmphasized,
+                                        textAlign = TextAlign.Center
                                     )
                                     Text(
                                         text = "Pick a quick template above or tap New Schedule to automate stricter rules by time of day.",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center
                                     )
                                 }
                             }
@@ -327,12 +367,43 @@ fun SchedulesScreen(
                                 editingSchedule = schedule
                                 showEditorSheet = true
                             },
-                            onDelete = { onDeleteSchedule(schedule.id) }
+                            onDelete = { confirmDeleteSchedule = schedule }
                         )
                     }
                 }
             }
         }
+    }
+
+    confirmDeleteSchedule?.let { targetSchedule ->
+        AlertDialog(
+            onDismissRequest = { confirmDeleteSchedule = null },
+            title = { Text("Delete schedule?") },
+            text = {
+                Text("\"${targetSchedule.title}\" (${targetSchedule.formattedTimeRange()}) will be permanently removed.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteSchedule(targetSchedule.id)
+                        confirmDeleteSchedule = null
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    modifier = Modifier.testTag("schedule_confirm_delete_btn")
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteSchedule = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 
     if (showEditorSheet) {
@@ -546,7 +617,8 @@ private fun ScheduleRuleCard(
                             style = MaterialTheme.typography.titleLargeEmphasized,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         Surface(
                             shape = CircleShape,
@@ -565,6 +637,8 @@ private fun ScheduleRuleCard(
                                 text = if (schedule.isActive) "Active" else "Paused",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
                         }
@@ -586,6 +660,7 @@ private fun ScheduleRuleCard(
                         )
                     }
                 }
+                Spacer(modifier = Modifier.width(8.dp))
                 ExpressiveSwitch(
                     checked = schedule.isActive,
                     onCheckedChange = onToggle,
@@ -716,6 +791,26 @@ private fun ScheduleEditorBottomSheet(
     var pickingStart by remember { mutableStateOf(false) }
     var pickingEnd by remember { mutableStateOf(false) }
 
+    val startTotalMin = startHour * 60 + startMinute
+    val endTotalMin = endHour * 60 + endMinute
+    val isZeroLength = startTotalMin == endTotalMin
+    val isOvernight = endTotalMin < startTotalMin
+    val durationMinutes = if (isZeroLength) 0 else if (isOvernight) {
+        (1440 - startTotalMin) + endTotalMin
+    } else {
+        endTotalMin - startTotalMin
+    }
+    val durationLabel = buildString {
+        val h = durationMinutes / 60
+        val m = durationMinutes % 60
+        if (h > 0) append("${h}h")
+        if (m > 0) {
+            if (h > 0) append(" ")
+            append("${m}m")
+        }
+        append(if (isOvernight) " · Overnight" else " · Daytime")
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -725,6 +820,7 @@ private fun ScheduleEditorBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -744,59 +840,98 @@ private fun ScheduleEditorBottomSheet(
                     .testTag("schedule_title_input")
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TimeSlotCard(
-                    label = "Start",
-                    timeText = String.format("%02d:%02d", startHour, startMinute),
-                    onClick = { pickingStart = true },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("schedule_start_time_btn")
-                )
-                TimeSlotCard(
-                    label = "End",
-                    timeText = String.format("%02d:%02d", endHour, endMinute),
-                    onClick = { pickingEnd = true },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("schedule_end_time_btn")
-                )
-            }
-
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = "Days",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    TimeSlotCard(
+                        label = "Start",
+                        timeText = String.format("%02d:%02d", startHour, startMinute),
+                        onClick = { pickingStart = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("schedule_start_time_btn")
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        DayPresetPill("Weekdays", selectedDays == setOf(1, 2, 3, 4, 5)) {
-                            selectedDays = setOf(1, 2, 3, 4, 5)
-                        }
-                        DayPresetPill("Daily", selectedDays.size == 7) {
-                            selectedDays = setOf(1, 2, 3, 4, 5, 6, 7)
-                        }
-                        DayPresetPill("Weekends", selectedDays == setOf(6, 7)) {
-                            selectedDays = setOf(6, 7)
-                        }
+                    TimeSlotCard(
+                        label = "End",
+                        timeText = String.format("%02d:%02d", endHour, endMinute),
+                        onClick = { pickingEnd = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("schedule_end_time_btn")
+                    )
+                }
+
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = if (isZeroLength) {
+                        MaterialTheme.colorScheme.errorContainer
+                    } else {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    },
+                    contentColor = if (isZeroLength) {
+                        MaterialTheme.colorScheme.onErrorContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isZeroLength) Icons.Rounded.WarningAmber else Icons.Rounded.Schedule,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (isZeroLength) {
+                                "Start and end times cannot be identical"
+                            } else {
+                                "Window: $durationLabel"
+                            },
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = if (isZeroLength) MaterialTheme.typography.labelMedium.fontFamily else MonoFontFamily
+                            ),
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Days",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DayPresetPill("Weekdays", selectedDays == setOf(1, 2, 3, 4, 5)) {
+                        selectedDays = setOf(1, 2, 3, 4, 5)
+                    }
+                    DayPresetPill("Daily", selectedDays.size == 7) {
+                        selectedDays = setOf(1, 2, 3, 4, 5, 6, 7)
+                    }
+                    DayPresetPill("Weekends", selectedDays == setOf(6, 7)) {
+                        selectedDays = setOf(6, 7)
                     }
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     ISO_DAY_LABELS.forEach { (dayNum, label) ->
                         val isSelected = selectedDays.contains(dayNum)
-                        FilterChip(
-                            selected = isSelected,
+                        val fullDayName = ISO_DAY_FULL_NAMES[dayNum] ?: label
+                        Surface(
                             onClick = {
                                 selectedDays = if (isSelected && selectedDays.size > 1) {
                                     selectedDays - dayNum
@@ -804,9 +939,38 @@ private fun ScheduleEditorBottomSheet(
                                     selectedDays + dayNum
                                 }
                             },
-                            label = { Text(label) },
-                            modifier = Modifier.testTag("schedule_day_$dayNum")
-                        )
+                            shape = CircleShape,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            contentColor = if (isSelected) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 42.dp)
+                                .minimumInteractiveComponentSize()
+                                .semantics {
+                                    role = Role.Checkbox
+                                    selected = isSelected
+                                    contentDescription = "$fullDayName ${if (isSelected) "selected" else "not selected"}"
+                                }
+                                .testTag("schedule_day_$dayNum")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -926,6 +1090,7 @@ private fun ScheduleEditorBottomSheet(
                             )
                         )
                     },
+                    enabled = !isZeroLength && selectedDays.isNotEmpty(),
                     shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.testTag("schedule_save_btn")
                 ) {
@@ -1042,13 +1207,23 @@ private fun DayPresetPill(
         color = if (selected) MaterialTheme.colorScheme.secondaryContainer
         else MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
-        else MaterialTheme.colorScheme.onSurfaceVariant
+        else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .heightIn(min = 36.dp)
+            .minimumInteractiveComponentSize()
+            .semantics { this.selected = selected }
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-        )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
     }
 }

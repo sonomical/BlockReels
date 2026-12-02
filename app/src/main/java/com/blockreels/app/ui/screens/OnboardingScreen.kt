@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -70,6 +71,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.blockreels.app.R
 import com.blockreels.app.data.TargetAppConfig
@@ -156,7 +158,7 @@ fun OnboardingScreen(
                                 Text("Skip setup")
                             }
                         } else {
-                            Spacer(modifier = Modifier.height(40.dp))
+                            Spacer(modifier = Modifier.height(48.dp))
                         }
                     }
 
@@ -330,7 +332,7 @@ private fun WelcomeStep() {
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(4f / 3f)
+            .heightIn(min = 168.dp, max = 220.dp)
     ) {
         Image(
             painter = painterResource(id = R.drawable.img_onboarding_welcome),
@@ -483,6 +485,19 @@ private fun TargetAppsStep(
         )
     }
 
+    val essentials = remember {
+        setOf(
+            "com.instagram.android",
+            "com.google.android.youtube",
+            "com.zhiliaoapp.musically"
+        )
+    }
+    val isEssentialsSelected = remember(targets) {
+        val availableEssentials = targets.map { it.packageName }.toSet().intersect(essentials)
+        val enabledPackages = targets.filter { it.isEnabled }.map { it.packageName }.toSet()
+        availableEssentials.isNotEmpty() && enabledPackages == availableEssentials
+    }
+
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -496,13 +511,8 @@ private fun TargetAppsStep(
             modifier = Modifier.testTag("onboarding_select_all_apps")
         )
         FilterChip(
-            selected = false,
+            selected = isEssentialsSelected,
             onClick = {
-                val essentials = setOf(
-                    "com.instagram.android",
-                    "com.google.android.youtube",
-                    "com.zhiliaoapp.musically"
-                )
                 targets.forEach { target ->
                     val shouldEnable = target.packageName in essentials
                     if (target.isEnabled != shouldEnable) {
@@ -521,6 +531,7 @@ private fun TargetAppsStep(
     ) {
         targets.forEachIndexed { idx, target ->
             Surface(
+                onClick = { onToggleTarget(target.packageName, !target.isEnabled) },
                 shape = segmentedListShape(idx, targets.size),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth()
@@ -541,7 +552,13 @@ private fun TargetAppsStep(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(target.displayName, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = target.displayName,
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
                             if (target.isInstalled) {
                                 Surface(
                                     shape = CircleShape,
@@ -551,6 +568,8 @@ private fun TargetAppsStep(
                                     Text(
                                         text = "Installed",
                                         style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        softWrap = false,
                                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                     )
                                 }
@@ -559,7 +578,9 @@ private fun TargetAppsStep(
                         Text(
                             target.feedName,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     ExpressiveSwitch(
@@ -821,8 +842,12 @@ private fun PermissionSetupCard(
                         Text(
                             text = title,
                             style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
+                        Spacer(modifier = Modifier.width(8.dp))
                         Surface(
                             shape = CircleShape,
                             color = if (granted) MaterialTheme.colorScheme.primaryContainer
@@ -834,6 +859,8 @@ private fun PermissionSetupCard(
                                 text = statusLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                             )
                         }

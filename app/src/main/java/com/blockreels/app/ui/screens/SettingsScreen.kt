@@ -5,7 +5,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,20 +17,28 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
@@ -41,29 +51,42 @@ import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.blockreels.app.BuildConfig
@@ -83,6 +106,7 @@ import com.blockreels.app.ui.components.PlatformAvatar
 import com.blockreels.app.ui.components.SectionHeader
 import com.blockreels.app.ui.components.segmentedListShape
 import com.blockreels.app.viewmodel.BlockReelsUiState
+import kotlinx.coroutines.launch
 
 private val THEME_PREVIEW_PLATFORMS = listOf(
     "INSTAGRAM" to "com.instagram.android",
@@ -92,11 +116,12 @@ private val THEME_PREVIEW_PLATFORMS = listOf(
     "SNAPCHAT" to "com.snapchat.android"
 )
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     uiState: BlockReelsUiState,
     bottomContentPadding: Dp = 24.dp,
+    onBack: (() -> Unit)? = null,
     onToggleStrictMode: (Boolean) -> Unit,
     onSelectTheme: (AppThemeMode) -> Unit,
     onToggleDynamicColor: (Boolean) -> Unit,
@@ -118,22 +143,113 @@ fun SettingsScreen(
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    if (onBack != null) {
+        BackHandler(onBack = onBack)
+    }
+
     val context = LocalContext.current
     val supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     var showImportDialog by remember { mutableStateOf(false) }
     var showDisclosureDialog by remember { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
     var showLicenseDialog by remember { mutableStateOf(false) }
     var showCustomPaletteSheet by remember { mutableStateOf(false) }
 
-    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(
+    val quickSections = remember {
+        listOf(
+            "Theme" to 0,
+            "Security" to 1,
+            "System" to 2,
+            "Backup" to 3,
+            "About" to 4
+        )
+    }
+    val activeSectionIndex by remember(listState) {
+        derivedStateOf { listState.firstVisibleItemIndex.coerceIn(0, quickSections.lastIndex) }
+    }
+
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+
+    Scaffold(
+        modifier = modifier
+            .fillMaxSize()
+            .nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = MaterialTheme.colorScheme.surface,
+        topBar = {
+            if (onBack != null) {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = "Settings",
+                            style = MaterialTheme.typography.headlineSmallEmphasized
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier.testTag("settings_back_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Back"
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    scrollBehavior = scrollBehavior
+                )
+            }
+        }
+    ) { innerPadding ->
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 680.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomContentPadding),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+                .padding(innerPadding)
+                .then(if (onBack != null) Modifier.navigationBarsPadding() else Modifier),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // Instant section-jump strip for effortless navigation across Settings
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 680.dp)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                quickSections.forEach { (label, index) ->
+                    FilterChip(
+                        selected = activeSectionIndex == index,
+                        onClick = {
+                            scope.launch { listState.animateScrollToItem(index) }
+                        },
+                        label = {
+                            Text(
+                                text = label,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        },
+                        modifier = Modifier.testTag("settings_jump_${label.lowercase()}")
+                    )
+                }
+            }
+
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .widthIn(max = 680.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomContentPadding),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
             // Complete Material 3 Expressive Appearance & Theme Studio
             item(key = "appearance_section") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -173,18 +289,22 @@ fun SettingsScreen(
                                             )
                                         }
                                     }
-                                    Column {
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = if (uiState.settings.dynamicColorEnabled && supportsDynamicColor) {
                                                 "Material You · ${uiState.settings.themeMode.label}"
                                             } else {
                                                 "${uiState.settings.colorSeed.label} · ${uiState.settings.themeMode.label}"
                                             },
-                                            style = MaterialTheme.typography.titleMediumEmphasized
+                                            style = MaterialTheme.typography.titleMediumEmphasized,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             text = "${uiState.settings.cornerStyle.label} corners · ${uiState.settings.contrastLevel.label} contrast · ${uiState.settings.fontScale.label} text",
-                                            style = MaterialTheme.typography.labelSmall
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
@@ -739,6 +859,7 @@ fun SettingsScreen(
                 }
             }
         }
+        }
     }
 
     if (showDisclosureDialog) {
@@ -753,27 +874,69 @@ fun SettingsScreen(
 
     if (showImportDialog) {
         var jsonInput by remember { mutableStateOf("") }
+        var importError by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { showImportDialog = false },
             title = { Text("Import Backup JSON") },
             text = {
-                OutlinedTextField(
-                    value = jsonInput,
-                    onValueChange = { jsonInput = it },
-                    label = { Text("JSON") },
-                    minLines = 4,
-                    maxLines = 8,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FilledTonalButton(
+                        onClick = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            val clipText = cm.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
+                            if (!clipText.isNullOrBlank()) {
+                                jsonInput = clipText
+                                importError = false
+                            } else {
+                                onShowMessage("Clipboard is empty")
+                            }
+                        },
+                        shapes = ButtonDefaults.shapes(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_paste_backup_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ContentPaste,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        androidx.compose.foundation.layout.Spacer(modifier = Modifier.width(8.dp))
+                        Text("Paste from Clipboard")
+                    }
+                    OutlinedTextField(
+                        value = jsonInput,
+                        onValueChange = {
+                            jsonInput = it
+                            importError = false
+                        },
+                        label = { Text("Backup JSON") },
+                        isError = importError,
+                        supportingText = {
+                            if (importError) {
+                                Text("Invalid backup JSON format. Paste an exported BlockReels backup.")
+                            }
+                        },
+                        minLines = 4,
+                        maxLines = 8,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_import_json_input")
+                    )
+                }
             },
             confirmButton = {
                 Button(
                     onClick = {
                         if (onImportBackup(jsonInput)) {
                             showImportDialog = false
+                        } else {
+                            importError = true
                         }
                     },
-                    shapes = ButtonDefaults.shapes()
+                    enabled = jsonInput.isNotBlank(),
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier.testTag("settings_restore_backup_btn")
                 ) { Text("Restore") }
             },
             dismissButton = {
@@ -854,10 +1017,14 @@ private fun CustomPaletteSwatch(
         color = if (selected) MaterialTheme.colorScheme.primaryContainer
         else MaterialTheme.colorScheme.surfaceContainerHigh,
         border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-        modifier = Modifier.testTag("settings_seed_custom")
+        modifier = Modifier
+            .heightIn(min = 40.dp)
+            .minimumInteractiveComponentSize()
+            .semantics { this.selected = selected }
+            .testTag("settings_seed_custom")
     ) {
         Row(
-            modifier = Modifier.padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+            modifier = Modifier.padding(start = 10.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -886,8 +1053,18 @@ private fun CustomPaletteSwatch(
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                else MaterialTheme.colorScheme.onSurface
+                else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                softWrap = false
             )
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Rounded.Edit,
+                    contentDescription = "Edit custom palette",
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
         }
     }
 }
@@ -904,7 +1081,11 @@ private fun ColorSeedSwatch(
         color = if (selected) MaterialTheme.colorScheme.primaryContainer
         else MaterialTheme.colorScheme.surfaceContainerHigh,
         border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-        modifier = Modifier.testTag("settings_seed_${seed.name.lowercase()}")
+        modifier = Modifier
+            .heightIn(min = 40.dp)
+            .minimumInteractiveComponentSize()
+            .semantics { this.selected = selected }
+            .testTag("settings_seed_${seed.name.lowercase()}")
     ) {
         Row(
             modifier = Modifier.padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
@@ -932,7 +1113,9 @@ private fun ColorSeedSwatch(
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                else MaterialTheme.colorScheme.onSurface
+                else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                softWrap = false
             )
         }
     }

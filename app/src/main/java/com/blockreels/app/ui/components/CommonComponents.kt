@@ -5,9 +5,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -47,10 +49,12 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.blockreels.app.state.BlockingScope
 import com.blockreels.app.state.InterventionMode
 import java.text.SimpleDateFormat
@@ -143,11 +147,13 @@ fun <T> ConnectedToggleButtonGroup(
                 index == options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
                 else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
             }
+            val horizontalPad = if (options.size >= 4) 6.dp else 10.dp
             ToggleButton(
                 checked = isChecked,
                 onCheckedChange = { if (it) onSelect(option) },
                 enabled = enabled,
                 shapes = shapes,
+                contentPadding = PaddingValues(horizontal = horizontalPad, vertical = 10.dp),
                 colors = ToggleButtonDefaults.tonalToggleButtonColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -156,13 +162,23 @@ fun <T> ConnectedToggleButtonGroup(
                 ),
                 modifier = Modifier
                     .weight(1f)
-                    .semantics { role = Role.RadioButton }
+                    .heightIn(min = 48.dp)
+                    .semantics {
+                        role = Role.RadioButton
+                        this.selected = isChecked
+                    }
                     .let { mod -> if (tagFor != null) mod.testTag(tagFor(option)) else mod }
             ) {
                 Text(
                     text = label(option),
-                    style = MaterialTheme.typography.labelLarge,
+                    style = if (options.size >= 4) {
+                        MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp)
+                    } else {
+                        MaterialTheme.typography.labelLarge
+                    },
+                    fontWeight = if (isChecked) FontWeight.Bold else FontWeight.SemiBold,
                     maxLines = 1,
+                    softWrap = false,
                     overflow = TextOverflow.Ellipsis
                 )
             }

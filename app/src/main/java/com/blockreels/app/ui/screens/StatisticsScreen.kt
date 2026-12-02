@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: MIT
 package com.blockreels.app.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -17,7 +20,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -55,7 +60,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -75,11 +84,12 @@ import com.blockreels.app.ui.components.segmentedListShape
 import com.blockreels.app.ui.theme.MonoFontFamily
 import com.blockreels.app.viewmodel.BlockReelsUiState
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun StatisticsScreen(
     uiState: BlockReelsUiState,
     bottomContentPadding: Dp = 24.dp,
+    listState: LazyListState = rememberLazyListState(),
     onSelectRange: (StatsRange) -> Unit,
     onClearHistory: () -> Unit,
     modifier: Modifier = Modifier
@@ -131,6 +141,7 @@ fun StatisticsScreen(
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 680.dp),
@@ -149,10 +160,10 @@ fun StatisticsScreen(
                         label = { it.label },
                         tagFor = { "stats_range_${it.name.lowercase()}" }
                     )
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Surface(
                             shape = CircleShape,
@@ -162,6 +173,8 @@ fun StatisticsScreen(
                             Text(
                                 text = "Daily avg ${String.format("%.1f", analytics.averageDailyBlocks)} / day",
                                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily),
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                             )
                         }
@@ -185,7 +198,8 @@ fun StatisticsScreen(
                                         text = "Top: ${top.label} ${(top.fraction * 100).toInt()}%",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -348,12 +362,14 @@ fun StatisticsScreen(
                             }
                             Text(
                                 text = "No events recorded",
-                                style = MaterialTheme.typography.titleMediumEmphasized
+                                style = MaterialTheme.typography.titleMediumEmphasized,
+                                textAlign = TextAlign.Center
                             )
                             Text(
                                 text = "Interceptions appear here locally as soon as a guarded feed is blocked.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
                             )
                         }
                     }
@@ -457,6 +473,7 @@ private fun StatHeroTile(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun WeeklyActivityChartCard(series: List<DayCountPoint>) {
     val defaultIndex = remember(series) {
@@ -484,6 +501,8 @@ private fun WeeklyActivityChartCard(series: List<DayCountPoint>) {
                                 text = "${if (point.isToday) "Today" else point.dayLabel} · ${point.count} ${if (point.count == 1) "block" else "blocks"}",
                                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily),
                                 fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
@@ -496,6 +515,14 @@ private fun WeeklyActivityChartCard(series: List<DayCountPoint>) {
             val todayBarColor = MaterialTheme.colorScheme.secondary
             val normalBarColor = MaterialTheme.colorScheme.secondaryContainer
             val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+            val animatedFractions = series.mapIndexed { index, point ->
+                val targetFraction = (point.count.toFloat() / maxCount.toFloat()).coerceIn(0f, 1f)
+                animateFloatAsState(
+                    targetValue = targetFraction,
+                    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                    label = "chart_bar_$index"
+                ).value
+            }
 
             Box(
                 modifier = Modifier
@@ -516,9 +543,9 @@ private fun WeeklyActivityChartCard(series: List<DayCountPoint>) {
                             size = Size(barWidth, size.height),
                             cornerRadius = radius
                         )
-                        val fraction = (point.count.toFloat() / maxCount.toFloat()).coerceIn(0f, 1f)
-                        val barHeight = if (point.count > 0) {
-                            (size.height * fraction).coerceAtLeast(16.dp.toPx())
+                        val fraction = animatedFractions.getOrElse(index) { 0f }
+                        val barHeight = if (point.count > 0 || fraction > 0.01f) {
+                            (size.height * fraction).coerceAtLeast(if (point.count > 0) 16.dp.toPx() else 0f)
                         } else 0f
                         if (barHeight > 0f) {
                             val barColor = when {
@@ -538,10 +565,16 @@ private fun WeeklyActivityChartCard(series: List<DayCountPoint>) {
 
                 Row(modifier = Modifier.fillMaxSize()) {
                     series.forEachIndexed { index, point ->
+                        val dayName = if (point.isToday) "Today" else point.dayLabel
+                        val summary = "$dayName: ${point.count} ${if (point.count == 1) "block" else "blocks"}"
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
+                                .semantics {
+                                    contentDescription = summary
+                                    selected = index == safeIndex
+                                }
                                 .clickable(role = Role.Button) { selectedIndex = index }
                                 .testTag("stats_chart_bar_${point.dayLabel.lowercase()}_$index")
                         )
@@ -552,9 +585,15 @@ private fun WeeklyActivityChartCard(series: List<DayCountPoint>) {
             Row(modifier = Modifier.fillMaxWidth()) {
                 series.forEachIndexed { index, point ->
                     val isSelected = index == safeIndex
+                    val dayName = if (point.isToday) "Today" else point.dayLabel
+                    val summary = "$dayName: ${point.count} ${if (point.count == 1) "block" else "blocks"}"
                     Column(
                         modifier = Modifier
                             .weight(1f)
+                            .semantics {
+                                contentDescription = summary
+                                selected = isSelected
+                            }
                             .clickable(role = Role.Button) { selectedIndex = index },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -564,7 +603,9 @@ private fun WeeklyActivityChartCard(series: List<DayCountPoint>) {
                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                             color = if (isSelected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false
                         )
                         Surface(
                             shape = CircleShape,
@@ -577,6 +618,8 @@ private fun WeeklyActivityChartCard(series: List<DayCountPoint>) {
                                 text = point.dayLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = if (isSelected || point.isToday) FontWeight.Bold else FontWeight.Normal,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }

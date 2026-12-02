@@ -13,13 +13,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bolt
@@ -69,6 +73,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -105,6 +111,7 @@ import java.util.Locale
 fun DashboardScreen(
     uiState: BlockReelsUiState,
     bottomContentPadding: Dp = 24.dp,
+    listState: LazyListState = rememberLazyListState(),
     onToggleMaster: (Boolean) -> Unit,
     onToggleTargetApp: (String, Boolean) -> Unit,
     onStartQuickBoost: (Int, InterventionMode) -> Unit,
@@ -129,8 +136,12 @@ fun DashboardScreen(
         )
     }
 
+    val needsSystemAttention = !uiState.systemHealth.accessibilityEnabled ||
+        !uiState.systemHealth.batteryOptimizationIgnored
+
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 680.dp),
@@ -145,6 +156,18 @@ fun DashboardScreen(
                     onEnableAccessibilityClick = { showDisclosure = true },
                     onTuneEngineClick = onNavigateToEngine
                 )
+            }
+
+            // 1b. Urgent System Readiness Strip (elevated right under Hero only when action is needed)
+            if (needsSystemAttention) {
+                item(key = "system_readiness_urgent") {
+                    SystemReadinessCard(
+                        health = uiState.systemHealth,
+                        pinProtected = uiState.settings.pinProtected,
+                        onOpenAccessibility = { showDisclosure = true },
+                        onOpenSettings = onNavigateToSettings
+                    )
+                }
             }
 
             // 2. Active Temporary Passes (contextual)
@@ -213,14 +236,16 @@ fun DashboardScreen(
                 )
             }
 
-            // 7. System Readiness Summary Strip
-            item(key = "system_readiness") {
-                SystemReadinessCard(
-                    health = uiState.systemHealth,
-                    pinProtected = uiState.settings.pinProtected,
-                    onOpenAccessibility = { showDisclosure = true },
-                    onOpenSettings = onNavigateToSettings
-                )
+            // 7. System Readiness Summary Strip (shown down here when everything is healthy)
+            if (!needsSystemAttention) {
+                item(key = "system_readiness") {
+                    SystemReadinessCard(
+                        health = uiState.systemHealth,
+                        pinProtected = uiState.settings.pinProtected,
+                        onOpenAccessibility = { showDisclosure = true },
+                        onOpenSettings = onNavigateToSettings
+                    )
+                }
             }
 
             // 8. Recent Interceptions Segmented Feed
@@ -617,9 +642,11 @@ private fun PrimarySummaryCard(
 
             Text(
                 text = bigValue,
-                style = MaterialTheme.typography.displaySmallEmphasized.copy(fontFamily = MonoFontFamily),
+                style = MaterialTheme.typography.headlineMediumEmphasized.copy(fontFamily = MonoFontFamily),
                 color = content,
-                maxLines = 1
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
 
             Text(
@@ -711,37 +738,59 @@ private fun WeeklyPulseSummaryCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Text(
                         text = "7-Day Pulse",
-                        style = MaterialTheme.typography.titleMediumEmphasized
+                        style = MaterialTheme.typography.titleMediumEmphasized,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "$blocksLast7Days interceptions in the past 7 days",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Insights,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = peakHourLabel,
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily)
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Insights,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = peakHourLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = "Open Insights",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
 
@@ -1030,21 +1079,21 @@ private fun QuickLockSection(
                             FilledTonalButton(
                                 onClick = { onStartBoost(minutes, selectedBoostMode) },
                                 shapes = ButtonDefaults.shapes(),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 12.dp),
                                 modifier = Modifier
                                     .weight(1f)
+                                    .heightIn(min = 48.dp)
                                     .testTag("quick_boost_${minutes}_chip")
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Bolt,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(2.dp))
                                 Text(
                                     text = label,
-                                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFontFamily),
-                                    maxLines = 1
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontFamily = MonoFontFamily,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -1057,6 +1106,7 @@ private fun QuickLockSection(
                         contentColor = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .testTag("quick_boost_custom_btn")
                     ) {
                         Row(
@@ -1157,6 +1207,8 @@ private fun GuardedTargetsGrid(
                         contentPadding = PaddingValues(12.dp),
                         modifier = Modifier
                             .weight(1f)
+                            .heightIn(min = 56.dp)
+                            .semantics { selected = enabled }
                             .testTag("quick_toggle_${target.packageName}")
                     ) {
                         Row(
@@ -1269,7 +1321,7 @@ private fun ReadinessStatusPill(
 ) {
     Surface(
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.heightIn(min = 48.dp),
         shape = MaterialTheme.shapes.largeIncreased,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         contentColor = MaterialTheme.colorScheme.onSurface
@@ -1300,13 +1352,17 @@ private fun ReadinessStatusPill(
                 text = value,
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -1391,15 +1447,29 @@ private fun PolicyAndGoalsSummaryCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                Spacer(modifier = Modifier.width(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(
-                        text = policy.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ) {
+                        Text(
+                            text = policy.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = "Configure policy and goals",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -1476,7 +1546,9 @@ private fun GoalMiniTile(
                     fontWeight = FontWeight.Bold
                 ),
                 color = contentColor,
-                maxLines = 1
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = label,

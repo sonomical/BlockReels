@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 package com.blockreels.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -17,11 +18,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -30,12 +34,16 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PlayCircleOutline
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Vibration
@@ -47,11 +55,12 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -110,6 +119,7 @@ private enum class TargetFilter(val label: String) {
 fun AppBlockerScreen(
     uiState: BlockReelsUiState,
     bottomContentPadding: Dp = 24.dp,
+    listState: LazyListState = rememberLazyListState(),
     onToggleTarget: (String, Boolean) -> Unit,
     onUpdateTargetRule: (TargetAppConfig) -> Unit,
     onUpdateDefaultContentPolicy: (ContentBlockPolicy) -> Unit,
@@ -135,18 +145,25 @@ fun AppBlockerScreen(
 ) {
     var section by remember { mutableStateOf(EngineSection.TARGETS) }
     var filter by remember { mutableStateOf(TargetFilter.ALL) }
+    var searchQuery by remember { mutableStateOf("") }
     var editingTarget by remember { mutableStateOf<TargetAppConfig?>(null) }
 
-    val filteredTargets = remember(uiState.targets, filter) {
-        when (filter) {
+    val filteredTargets = remember(uiState.targets, filter, searchQuery) {
+        val byFilter = when (filter) {
             TargetFilter.ALL -> uiState.targets
             TargetFilter.ACTIVE -> uiState.targets.filter { it.isEnabled }
             TargetFilter.INSTALLED -> uiState.targets.filter { it.isInstalled }
+        }
+        val q = searchQuery.trim()
+        if (q.isEmpty()) byFilter else byFilter.filter {
+            it.displayName.contains(q, ignoreCase = true) ||
+                it.feedName.contains(q, ignoreCase = true)
         }
     }
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 680.dp),
@@ -223,22 +240,54 @@ fun AppBlockerScreen(
                 }
 
                 item(key = "filter_bar") {
-                    TargetFilterAndPreviewBar(
-                        selectedFilter = filter,
-                        allCount = uiState.targets.size,
-                        activeCount = uiState.enabledTargetsCount,
-                        installedCount = uiState.installedTargetsCount,
-                        messageHeadline = uiState.settings.customMessageHeadline,
-                        onSelectFilter = { filter = it },
-                        onOpenBlockMessageScreen = onOpenBlockMessageScreen
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TargetFilterAndPreviewBar(
+                            selectedFilter = filter,
+                            allCount = uiState.targets.size,
+                            activeCount = uiState.enabledTargetsCount,
+                            installedCount = uiState.installedTargetsCount,
+                            messageHeadline = uiState.settings.customMessageHeadline,
+                            onSelectFilter = { filter = it },
+                            onOpenBlockMessageScreen = onOpenBlockMessageScreen
+                        )
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = { Text("Search apps or feeds...") },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Search,
+                                    contentDescription = null
+                                )
+                            },
+                            trailingIcon = if (searchQuery.isNotEmpty()) {
+                                {
+                                    IconButton(onClick = { searchQuery = "" }) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = "Clear search"
+                                        )
+                                    }
+                                }
+                            } else null,
+                            singleLine = true,
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("apps_search_input")
+                        )
+                    }
                 }
 
                 if (filteredTargets.isEmpty()) {
                     item(key = "empty_filter") {
                         ExpressiveCard {
                             Text(
-                                text = "No targets match this filter.",
+                                text = if (searchQuery.isNotBlank()) {
+                                    "No apps match \"${searchQuery.trim()}\"."
+                                } else {
+                                    "No targets match this filter."
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(20.dp)
@@ -526,13 +575,20 @@ private fun UniversalBlockingAndGoalsCard(
     onChangeFeedGoal: (Int) -> Unit,
     onApplyToAll: () -> Unit
 ) {
-    ExpressiveCard(
+    var expanded by remember { mutableStateOf(false) }
+
+    Surface(
+        onClick = { expanded = !expanded },
         shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("universal_policy_card")
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -541,123 +597,149 @@ private fun UniversalBlockingAndGoalsCard(
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "What to Block & Daily Goals",
+                        text = "Global Policy & Daily Goals",
                         style = MaterialTheme.typography.titleMediumEmphasized,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = policy.description,
+                        text = if (expanded) {
+                            policy.description
+                        } else {
+                            "${policy.label} · Reels ${if (reelsGoalMinutes == 0) "0m" else "${reelsGoalMinutes}m"} · Feed ${if (feedGoalMinutes == 0) "0m" else "${feedGoalMinutes}m"}"
+                        },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = if (expanded) 2 else 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+                Spacer(modifier = Modifier.width(8.dp))
                 Surface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 ) {
-                    Text(
-                        text = policy.shortLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(start = 10.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = if (expanded) "Done" else "Edit",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Icon(
+                            imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = if (expanded) "Collapse policy editor" else "Expand policy editor",
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
 
-            // Block Reels / Block Feed / Block Both / Don't Show
-            ConnectedToggleButtonGroup(
-                options = ContentBlockPolicy.entries,
-                selected = policy,
-                onSelect = onSelectPolicy,
-                label = { it.shortLabel },
-                tagFor = { "policy_${it.name.lowercase()}" }
-            )
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.padding(top = 4.dp)
+                ) {
+                    // Block Reels / Block Feed / Block Both / Don't Show
+                    ConnectedToggleButtonGroup(
+                        options = ContentBlockPolicy.entries,
+                        selected = policy,
+                        onSelect = onSelectPolicy,
+                        label = { it.shortLabel },
+                        tagFor = { "policy_${it.name.lowercase()}" }
+                    )
 
-            // Request not to see them toggle
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                ListItem(
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    leadingContent = {
-                        Icon(
-                            imageVector = Icons.Rounded.VisibilityOff,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    },
-                    headlineContent = {
-                        Text(
-                            text = "Request not to see them",
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                    },
-                    supportingContent = {
-                        Text(
-                            text = "Auto-dismiss feed and reels surfaces immediately",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    },
-                    trailingContent = {
-                        ExpressiveSwitch(
-                            checked = requestHide || policy == ContentBlockPolicy.HIDE_SURFACES,
-                            onCheckedChange = onToggleRequestHide,
-                            modifier = Modifier.testTag("policy_request_hide_switch")
+                    // Request not to see them toggle
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            leadingContent = {
+                                Icon(
+                                    imageVector = Icons.Rounded.VisibilityOff,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            },
+                            headlineContent = {
+                                Text(
+                                    text = "Request not to see them",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                            },
+                            supportingContent = {
+                                Text(
+                                    text = "Auto-dismiss feed and reels surfaces immediately",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            },
+                            trailingContent = {
+                                ExpressiveSwitch(
+                                    checked = requestHide || policy == ContentBlockPolicy.HIDE_SURFACES,
+                                    onCheckedChange = onToggleRequestHide,
+                                    modifier = Modifier.testTag("policy_request_hide_switch")
+                                )
+                            }
                         )
                     }
-                )
-            }
 
-            // Daily Consumption Goal: Reels / Shorts (Quick presets + Custom 0..180m)
-            ExpressiveNumberSelector(
-                title = "Reels / Shorts daily goal",
-                value = reelsGoalMinutes,
-                range = 0..180,
-                step = 5,
-                quickPresets = listOf(0, 5, 10, 15, 30, 45, 60),
-                unitPluralLabel = "min",
-                valueFormatter = { if (it == 0) "0m (Block)" else "${it}m / day" },
-                presetLabel = { if (it == 0) "0m" else "${it}m" },
-                leadingIcon = Icons.Rounded.Flag,
-                accentSecondary = false,
-                tagPrefix = "goal_reels",
-                onValueChange = onChangeReelsGoal
-            )
+                    // Daily Consumption Goal: Reels / Shorts (Quick presets + Custom 0..180m)
+                    ExpressiveNumberSelector(
+                        title = "Reels / Shorts daily goal",
+                        value = reelsGoalMinutes,
+                        range = 0..180,
+                        step = 5,
+                        quickPresets = listOf(0, 5, 10, 15, 30, 45, 60),
+                        unitPluralLabel = "min",
+                        valueFormatter = { if (it == 0) "0m (Block)" else "${it}m / day" },
+                        presetLabel = { if (it == 0) "0m" else "${it}m" },
+                        leadingIcon = Icons.Rounded.Flag,
+                        accentSecondary = false,
+                        tagPrefix = "goal_reels",
+                        onValueChange = onChangeReelsGoal
+                    )
 
-            // Daily Consumption Goal: Main Feed (Quick presets + Custom 0..180m)
-            ExpressiveNumberSelector(
-                title = "Main Feed daily goal",
-                value = feedGoalMinutes,
-                range = 0..180,
-                step = 5,
-                quickPresets = listOf(0, 10, 20, 30, 45, 60, 90),
-                unitPluralLabel = "min",
-                valueFormatter = { if (it == 0) "0m (Block)" else "${it}m / day" },
-                presetLabel = { if (it == 0) "0m" else "${it}m" },
-                leadingIcon = Icons.Rounded.Flag,
-                accentSecondary = true,
-                tagPrefix = "goal_feed",
-                onValueChange = onChangeFeedGoal
-            )
+                    // Daily Consumption Goal: Main Feed (Quick presets + Custom 0..180m)
+                    ExpressiveNumberSelector(
+                        title = "Main Feed daily goal",
+                        value = feedGoalMinutes,
+                        range = 0..180,
+                        step = 5,
+                        quickPresets = listOf(0, 10, 20, 30, 45, 60, 90),
+                        unitPluralLabel = "min",
+                        valueFormatter = { if (it == 0) "0m (Block)" else "${it}m / day" },
+                        presetLabel = { if (it == 0) "0m" else "${it}m" },
+                        leadingIcon = Icons.Rounded.Flag,
+                        accentSecondary = true,
+                        tagPrefix = "goal_feed",
+                        onValueChange = onChangeFeedGoal
+                    )
 
-            Button(
-                onClick = onApplyToAll,
-                shapes = ButtonDefaults.shapes(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("apply_policy_all_apps_btn")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.DoneAll,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Apply to All $totalAppsCount Supported Apps")
+                    Button(
+                        onClick = onApplyToAll,
+                        shapes = ButtonDefaults.shapes(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("apply_policy_all_apps_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DoneAll,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Apply to All $totalAppsCount Supported Apps")
+                    }
+                }
             }
         }
     }
@@ -749,7 +831,8 @@ private fun TargetRuleCard(
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         if (target.isInstalled) {
                             Surface(
@@ -760,6 +843,8 @@ private fun TargetRuleCard(
                                 Text(
                                     text = "Installed",
                                     style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    softWrap = false,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                 )
                             }
@@ -780,7 +865,7 @@ private fun TargetRuleCard(
                 )
             }
 
-            if (target.isEnabled) {
+            AnimatedVisibility(visible = target.isEnabled) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1121,8 +1206,18 @@ private fun EngineFrictionSection(
                     leadingContent = { Icon(Icons.Rounded.EditNote, contentDescription = null) },
                     headlineContent = { Text("Block Message Screen") },
                     supportingContent = {
+                        val cleanHeadline = customHeadline.trim()
+                        val cleanMessage = customMessage.trim()
+                        val previewText = when {
+                            cleanHeadline.isNotEmpty() &&
+                                cleanMessage.isNotEmpty() &&
+                                !cleanHeadline.equals(cleanMessage, ignoreCase = true) -> "$cleanHeadline — $cleanMessage"
+                            cleanHeadline.isNotEmpty() -> cleanHeadline
+                            cleanMessage.isNotEmpty() -> cleanMessage
+                            else -> "Customize your block screen message"
+                        }
                         Text(
-                            text = "$customHeadline — $customMessage",
+                            text = previewText,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1250,6 +1345,7 @@ private fun TargetRuleEditorSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)

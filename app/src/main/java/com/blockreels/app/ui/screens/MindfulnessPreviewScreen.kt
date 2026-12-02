@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -62,6 +63,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -216,6 +218,8 @@ fun MindfulnessPreviewScreen(
             contentAlignment = Alignment.Center
         ) {
             val isSideBySide = maxHeight < 520.dp && maxWidth >= 520.dp
+            val fontScale = LocalDensity.current.fontScale
+            val useCompactHeadline = maxHeight < 640.dp || fontScale > 1.15f
 
             val illustrationHalf: @Composable (Modifier) -> Unit = { stageModifier ->
                 Box(
@@ -275,7 +279,8 @@ fun MindfulnessPreviewScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f),
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.Center
                     ) {
                         Text(
@@ -293,10 +298,17 @@ fun MindfulnessPreviewScreen(
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
                             text = singleStrongMessage,
-                            style = MaterialTheme.typography.displaySmallEmphasized.copy(
-                                fontWeight = FontWeight.ExtraBold,
-                                lineHeight = 42.sp
-                            ),
+                            style = if (useCompactHeadline) {
+                                MaterialTheme.typography.headlineLargeEmphasized.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    lineHeight = 36.sp
+                                )
+                            } else {
+                                MaterialTheme.typography.displaySmallEmphasized.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    lineHeight = 42.sp
+                                )
+                            },
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 4,
                             overflow = TextOverflow.Ellipsis,
@@ -432,6 +444,8 @@ fun MindfulnessPreviewScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
