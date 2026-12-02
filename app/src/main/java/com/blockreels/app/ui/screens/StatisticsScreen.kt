@@ -149,10 +149,7 @@ fun StatisticsScreen(
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             item(key = "range_selector", contentType = "range_selector") {
-                Column(
-                    modifier = Modifier.padding(bottom = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+                Box(modifier = Modifier.padding(bottom = 14.dp)) {
                     ConnectedToggleButtonGroup(
                         options = StatsRange.entries,
                         selected = uiState.selectedStatsRange,
@@ -160,109 +157,20 @@ fun StatisticsScreen(
                         label = { it.label },
                         tagFor = { "stats_range_${it.name.lowercase()}" }
                     )
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        ) {
-                            Text(
-                                text = "Daily avg ${String.format("%.1f", analytics.averageDailyBlocks)} / day",
-                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily),
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
-                        }
-                        analytics.platformBreakdown.firstOrNull()?.let { top ->
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(start = 6.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    PlatformAvatar(
-                                        platformKey = top.platformKey,
-                                        packageName = SupportedTargets.primaryPackageForPlatform(top.platformKey),
-                                        sizeDp = 22
-                                    )
-                                    Text(
-                                        text = "Top: ${top.label} ${(top.fraction * 100).toInt()}%",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
                 }
             }
 
-            item(key = "summary_grid", contentType = "summary_grid") {
-                Column(
-                    modifier = Modifier.padding(bottom = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        StatHeroTile(
-                            label = "Blocked",
-                            value = analytics.totalBlocks.toString(),
-                            icon = Icons.Rounded.Shield,
-                            container = MaterialTheme.colorScheme.primaryContainer,
-                            content = MaterialTheme.colorScheme.onPrimaryContainer,
-                            badgeContainer = MaterialTheme.colorScheme.primary,
-                            badgeContent = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.weight(1f)
-                        )
-                        StatHeroTile(
-                            label = "Reclaimed",
-                            value = formatDurationMinutes(analytics.minutesSaved),
-                            icon = Icons.Rounded.AccessTime,
-                            container = MaterialTheme.colorScheme.secondaryContainer,
-                            content = MaterialTheme.colorScheme.onSecondaryContainer,
-                            badgeContainer = MaterialTheme.colorScheme.secondary,
-                            badgeContent = MaterialTheme.colorScheme.onSecondary,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        StatHeroTile(
-                            label = "Peak Hour",
-                            value = analytics.peakHourLabel,
-                            icon = Icons.Rounded.Insights,
-                            container = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            content = MaterialTheme.colorScheme.onSurface,
-                            badgeContainer = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            badgeContent = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.weight(1f)
-                        )
-                        StatHeroTile(
-                            label = "Streak",
-                            value = "${analytics.streakDays}d",
-                            icon = Icons.Rounded.LocalFireDepartment,
-                            container = MaterialTheme.colorScheme.tertiaryContainer,
-                            content = MaterialTheme.colorScheme.onTertiaryContainer,
-                            badgeContainer = MaterialTheme.colorScheme.tertiary,
-                            badgeContent = MaterialTheme.colorScheme.onTertiary,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+            item(key = "impact_editorial_hero", contentType = "impact_editorial_hero") {
+                Box(modifier = Modifier.padding(bottom = 14.dp)) {
+                    ImpactEditorialHeroCard(
+                        rangeLabel = uiState.selectedStatsRange.label,
+                        minutesSaved = analytics.minutesSaved,
+                        totalBlocks = analytics.totalBlocks,
+                        streakDays = analytics.streakDays,
+                        peakHourLabel = analytics.peakHourLabel,
+                        averageDailyBlocks = analytics.averageDailyBlocks,
+                        topPlatform = analytics.platformBreakdown.firstOrNull()
+                    )
                 }
             }
 
@@ -421,54 +329,161 @@ fun StatisticsScreen(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun StatHeroTile(
+private fun ImpactEditorialHeroCard(
+    rangeLabel: String,
+    minutesSaved: Int,
+    totalBlocks: Int,
+    streakDays: Int,
+    peakHourLabel: String,
+    averageDailyBlocks: Double,
+    topPlatform: PlatformBreakdownItem?
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("impact_editorial_hero"),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "TIME RECLAIMED · ${rangeLabel.uppercase()}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Text(
+                        text = formatDurationMinutes(minutesSaved),
+                        style = MaterialTheme.typography.displayMediumEmphasized.copy(
+                            fontFamily = MonoFontFamily,
+                            fontWeight = FontWeight.ExtraBold
+                        ),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val summaryLine = buildString {
+                        append("$totalBlocks ")
+                        append(if (totalBlocks == 1) "scrolling trap stopped" else "scrolling traps stopped")
+                        if (topPlatform != null) {
+                            append(" · top: ${topPlatform.label}")
+                        }
+                    }
+                    Text(
+                        text = summaryLine,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Surface(
+                    shape = ExpressiveShapes.Cookie7Sided,
+                    color = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(56.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Shield,
+                            contentDescription = "Impact summary",
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                }
+            }
+
+            // Integrated 3-column inline micro-rail (replaces 4 equal boxy KPI cards)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ImpactMicroMetric(
+                    icon = Icons.Rounded.LocalFireDepartment,
+                    label = "Streak",
+                    value = "${streakDays}d",
+                    modifier = Modifier.weight(1f)
+                )
+                ImpactMicroMetric(
+                    icon = Icons.Rounded.Insights,
+                    label = "Peak Hour",
+                    value = peakHourLabel,
+                    modifier = Modifier.weight(1f)
+                )
+                ImpactMicroMetric(
+                    icon = Icons.Rounded.AccessTime,
+                    label = "Daily Avg",
+                    value = String.format("%.1f/d", averageDailyBlocks),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImpactMicroMetric(
+    icon: ImageVector,
     label: String,
     value: String,
-    icon: ImageVector,
-    container: Color,
-    content: Color,
-    badgeContainer: Color,
-    badgeContent: Color,
     modifier: Modifier = Modifier
 ) {
     Surface(
         modifier = modifier,
-        shape = MaterialTheme.shapes.extraLarge,
-        color = container,
-        contentColor = content
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Surface(
-                shape = ExpressiveShapes.Cookie4Sided,
-                color = badgeContainer,
-                contentColor = badgeContent,
-                modifier = Modifier.size(34.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = label,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.headlineSmallEmphasized.copy(fontFamily = MonoFontFamily),
-                    color = content,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(14.dp)
                 )
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = content
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontFamily = MonoFontFamily,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

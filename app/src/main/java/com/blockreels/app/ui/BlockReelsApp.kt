@@ -31,13 +31,10 @@ import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.EditNote
-import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -77,7 +74,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.blockreels.app.data.ProtectionStatus
 import com.blockreels.app.ui.components.FloatingBottomNavBar
 import com.blockreels.app.ui.components.FloatingNavDestination
 import com.blockreels.app.ui.screens.AppBlockerScreen
@@ -101,10 +97,10 @@ private enum class MainTab(
     val unselectedIcon: ImageVector,
     val tag: String
 ) {
-    SHIELD("BlockReels", "Home", Icons.Rounded.Shield, Icons.Outlined.Shield, "nav_dashboard"),
-    ENGINE("Blocker", "Blocker", Icons.Rounded.Tune, Icons.Outlined.Tune, "nav_apps"),
-    SCHEDULES("Schedules", "Schedules", Icons.Rounded.CalendarMonth, Icons.Outlined.CalendarMonth, "nav_schedules"),
-    ACTIVITY("Insights", "Insights", Icons.Rounded.BarChart, Icons.Outlined.BarChart, "nav_stats")
+    SHIELD("BlockReels", "Shield", Icons.Rounded.Shield, Icons.Outlined.Shield, "nav_dashboard"),
+    ENGINE("Rules", "Rules", Icons.Rounded.Tune, Icons.Outlined.Tune, "nav_apps"),
+    SCHEDULES("Routines", "Routines", Icons.Rounded.CalendarMonth, Icons.Outlined.CalendarMonth, "nav_schedules"),
+    ACTIVITY("Impact", "Impact", Icons.Rounded.BarChart, Icons.Outlined.BarChart, "nav_stats")
 }
 
 private enum class SubScreen {
@@ -620,33 +616,17 @@ fun BlockReelsApp(viewModel: BlockReelsViewModel) {
                                                         }
                                                     },
                                                     actions = {
-                                                        // Contextual live status pill on Home; Block Message shortcut on Blocker
-                                                        when (selectedTab) {
-                                                            MainTab.SHIELD -> {
-                                                                TopBarShieldStatusChip(
-                                                                    status = uiState.protectionStatus,
-                                                                    strictMode = uiState.settings.strictMode,
-                                                                    onClick = {
-                                                                        when (uiState.protectionStatus) {
-                                                                            ProtectionStatus.PERMISSION_NEEDED -> viewModel.openAccessibilitySettings()
-                                                                            ProtectionStatus.PROTECTED -> onToggleMaster(false)
-                                                                            ProtectionStatus.PAUSED -> onToggleMaster(true)
-                                                                        }
-                                                                    }
+                                                        // Quick Block Message preview/edit on Shield & Rules (no redundant status chip duplicating the Hero)
+                                                        if (selectedTab == MainTab.SHIELD || selectedTab == MainTab.ENGINE) {
+                                                            IconButton(
+                                                                onClick = onOpenBlockMessageScreen,
+                                                                modifier = Modifier.testTag("topbar_block_message_btn")
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.Rounded.EditNote,
+                                                                    contentDescription = "Edit Block Message"
                                                                 )
                                                             }
-                                                            MainTab.ENGINE -> {
-                                                                IconButton(
-                                                                    onClick = onOpenBlockMessageScreen,
-                                                                    modifier = Modifier.testTag("topbar_block_message_btn")
-                                                                ) {
-                                                                    Icon(
-                                                                        imageVector = Icons.Rounded.EditNote,
-                                                                        contentDescription = "Edit Block Message"
-                                                                    )
-                                                                }
-                                                            }
-                                                            else -> Unit
                                                         }
 
                                                         if (!useNavRail) {
@@ -774,63 +754,6 @@ fun BlockReelsApp(viewModel: BlockReelsViewModel) {
                     pending.onAuthorized()
                 },
                 onDismiss = { pendingPinAction = null }
-            )
-        }
-    }
-}
-
-@Composable
-private fun TopBarShieldStatusChip(
-    status: ProtectionStatus,
-    strictMode: Boolean,
-    onClick: () -> Unit
-) {
-    val container = when (status) {
-        ProtectionStatus.PROTECTED -> MaterialTheme.colorScheme.primaryContainer
-        ProtectionStatus.PAUSED -> MaterialTheme.colorScheme.surfaceContainerHigh
-        ProtectionStatus.PERMISSION_NEEDED -> MaterialTheme.colorScheme.tertiaryContainer
-    }
-    val content = when (status) {
-        ProtectionStatus.PROTECTED -> MaterialTheme.colorScheme.onPrimaryContainer
-        ProtectionStatus.PAUSED -> MaterialTheme.colorScheme.onSurfaceVariant
-        ProtectionStatus.PERMISSION_NEEDED -> MaterialTheme.colorScheme.onTertiaryContainer
-    }
-    val icon = when (status) {
-        ProtectionStatus.PROTECTED -> Icons.Rounded.CheckCircle
-        ProtectionStatus.PAUSED -> Icons.Rounded.PauseCircle
-        ProtectionStatus.PERMISSION_NEEDED -> Icons.Rounded.WarningAmber
-    }
-    val label = when (status) {
-        ProtectionStatus.PROTECTED -> if (strictMode) "Strict" else "Active"
-        ProtectionStatus.PAUSED -> "Paused"
-        ProtectionStatus.PERMISSION_NEEDED -> "Setup"
-    }
-
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = container,
-        contentColor = content,
-        modifier = Modifier
-            .padding(end = 4.dp)
-            .testTag("topbar_shield_status_chip")
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(15.dp)
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                softWrap = false
             )
         }
     }
